@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ממיר DWG ל-Shapefile</title>
+<meta name="claude:search" content="A converter that turns AutoCAD DWG or DXF drawings into ESRI shapefiles inside the browser. The person drops a drawing, picks CAD layers and a coordinate system, previews the geometry on a map-like canvas and downloads a ZIP of points, lines, polygons and text shapefiles. Hebrew interface with a dark control-room look. Also known as a CAD to GIS or DWG to SHP converter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f3,#101214);--panel:light-dark(#d5dbe0,#1d2125);--ink:light-dark(#16303a,#eef1f3);--mute:light-dark(#4a535b,#9aa5ad);--line:light-dark(#b4bdc4,#30363c);--red:#0c7489;--brand-d:#085768;--orange:#f8a830;--cyan:#1ab8d2;--warn:light-dark(#b00020,#ff8a8a);--card:light-dark(#fff,#16191c);--cv:light-dark(#f7f8f9,#0b0d0f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Heebo,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 16px;font-weight:500}
+button:focus-visible,select:focus-visible,input:focus-visible,label:focus-within{outline:3px solid var(--cyan);outline-offset:2px}
+button[disabled]{opacity:.45;cursor:not-allowed}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--brand-d);color:#fff}
+header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 24px;padding-block:22px 18px}
+header h1{font-size:clamp(30px,4.6vw,46px);font-weight:800;letter-spacing:-.01em}
+header h1 b{color:var(--orange);font-weight:800}
+header p{margin:6px 0 0;color:#cfe6eb;max-width:60ch}
+#eng{font-size:14px;color:#cfe6eb;display:flex;align-items:center;gap:8px}
+#eng i{width:10px;height:10px;border-radius:50%;background:#7b848b;display:inline-block}
+#eng.ok i{background:#33c26b}#eng.err i{background:var(--orange)}
+</style>
+<header><div class="wrap">
+  <div><h1>ממיר <b>DWG</b> ל-Shapefile</h1>
+  <p>גוררים קובץ DWG או DXF, בוחרים שכבות ומערכת קואורדינטות ומורידים ZIP עם קבצי SHP מוכנים ל-ArcGIS Pro. הקובץ לא נשלח לשום שרת: ההמרה רצה כולה בדפדפן.</p></div>
+  <div id="eng"><i></i><span id="engT">טוען את מנוע הקריאה…</span></div>
+</div></header>
+
+<style>
+main.wrap{padding-block:22px 40px}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--panel);border-radius:14px;padding:14px;position:relative}
+#drop{border:2px dashed var(--line);border-radius:10px;min-height:440px;display:grid;place-items:center;text-align:center;padding:24px;background:var(--cv);cursor:pointer;position:relative;overflow:hidden}
+#drop.over{border-color:var(--red)}
+#drop.has{border-style:solid;cursor:grab;padding:0;place-items:stretch}
+#drop .hint h2{font-size:26px;font-weight:700}
+#drop .hint p{color:var(--mute);margin:6px 0 16px}
+#drop .pick{background:var(--red);color:#fff;border:0;font-weight:700}
+#cv,#map{display:none;width:100%;height:100%;min-height:480px;touch-action:none}
+#drop.has .hint{display:none}
+#drop.has.m-draw #cv{display:block}#drop.has.m-map #map{display:block}
+#map{direction:ltr;background:#dfe3e6}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:40px;background:var(--card)}
+.seg button[aria-pressed=true]{background:var(--brand-d);color:#fff}
+#bmNote{font-size:13px;color:var(--mute)}
+.leaflet-popup-content{direction:rtl;text-align:right;font:13px/1.45 Heebo,Arial,sans-serif;margin:10px 12px}
+.leaflet-popup-content table{border-collapse:collapse}.leaflet-popup-content td{padding:1px 6px;border-bottom:1px solid #e3e6e8;vertical-align:top}
+.leaflet-popup-content td:first-child{font-weight:700;color:#4a535b;direction:ltr;text-align:left}
+.files{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.files h3{font-size:17px;margin-bottom:8px}
+.files .f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-top:1px solid var(--line)}
+.files .f b{direction:ltr;text-align:right;overflow-wrap:anywhere}
+.files .f small{grid-column:1/-1;color:var(--mute);font-size:13px;direction:ltr;text-align:right}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:12px}
+.bar .k{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mute)}
+.bar .k b{color:var(--ink);font-size:20px;font-weight:800;margin-inline-end:4px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-inline-end:5px;vertical-align:-1px}
+#busy{position:absolute;inset:14px 14px auto;background:var(--brand-d);color:#fff;border-radius:8px;padding:10px 14px;display:none;font-size:15px}
+#busy.on{display:block}
+#busy .p{height:4px;background:#0c4a57;border-radius:2px;margin-top:8px;overflow:hidden}
+#busy .p span{display:block;height:100%;background:var(--orange);width:0}
+</style>
+<main class="wrap">
+<div class="grid">
+<section>
+  <div class="stage">
+    <div id="drop" tabindex="0" role="button" aria-label="בחירת קובץ DWG או DXF">
+      <div class="hint">
+        <svg width="120" height="84" viewBox="0 0 120 84" aria-hidden="true"><rect x="2" y="2" width="56" height="72" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 56 L26 30 L38 46 L48 20" fill="none" stroke="#0c7489" stroke-width="3"/><circle cx="26" cy="30" r="3" fill="#0c7489"/><path d="M66 38h22m-8-8 8 8-8 8" fill="none" stroke="currentColor" stroke-width="3"/><path d="M96 14l20 8v40l-20 8-0-56z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M96 40h20" stroke="currentColor" stroke-width="2"/></svg>
+        <h2>גררו לכאן קובץ DWG או DXF</h2>
+        <p>AutoCAD R14 עד 2018 ומעלה · כל העיבוד במחשב שלכם</p>
+        <button class="pick" type="button" id="pick">בחירת קובץ</button>
+      </div>
+      <div id="map"></div>
+      <canvas id="cv"></canvas>
+      <input type="file" id="file" accept=".dwg,.dxf" hidden>
+    </div>
+    <div id="busy"><span id="busyT">קורא…</span><div class="p"><span id="busyP"></span></div></div>
+    <div class="bar">
+      <div class="k" id="stats"><span>עוד לא נטען קובץ</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="seg" role="group" aria-label="רקע"><button type="button" data-v="map" aria-pressed="true">מפה</button><button type="button" data-v="sat" aria-pressed="false">תצ"א</button><button type="button" data-v="draw" aria-pressed="false">בלי רקע</button></div><button type="button" id="fit" disabled>התאמה</button><button type="button" id="other" disabled>קובץ אחר</button></div>
+    </div>
+    <div id="bmNote"></div>
+  </div>
+  <p id="note" style="font-size:14px;color:var(--mute);margin:10px 2px 0"></p>
+  <div class="files" id="files" hidden><h3>הקבצים שייווצרו</h3><div id="fileList"></div><p style="font-size:13px;color:var(--mute);margin:8px 0 0">לחיצה על ישות במפה מציגה את השורה שלה בטבלת התכונות.</p></div>
+</section>
+
+<style>
+aside{display:grid;gap:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.box h3{font-size:17px;font-weight:700;margin-bottom:10px}
+.opt{display:flex;gap:10px;align-items:flex-start;padding:7px 0;min-height:44px;cursor:pointer}
+.opt input{width:20px;height:20px;margin:3px 0 0;accent-color:var(--red);flex:none}
+.opt small{display:block;color:var(--mute);font-size:13px}
+select{width:100%;min-height:44px;font-size:16px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 10px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px}
+#crsHint{font-size:13px;margin-top:6px;color:var(--mute)}
+#crsHint.warn{color:var(--warn)}
+#go{width:100%;background:var(--red);color:#fff;border:0;font-size:18px;font-weight:800;min-height:54px}
+#out{font-size:14px;color:var(--mute);margin-top:10px}
+#out ul{margin:6px 0 0;padding-inline-start:18px}
+</style>
+<aside>
+  <div class="box">
+    <h3>מערכת קואורדינטות</h3>
+    <select id="crs">
+      <option value="itm">רשת ישראל החדשה (ITM, EPSG:2039)</option>
+      <option value="ics">רשת ישראל הישנה (Palestine Grid, EPSG:28191)</option>
+      <option value="wgs">WGS84 גאוגרפי (EPSG:4326)</option>
+      <option value="none">בלי קובץ PRJ</option>
+    </select>
+    <div id="crsHint">ההמרה לא מזיזה קואורדינטות, רק מצמידה את ההגדרה. בחרו את המערכת שבה השרטוט כבר נמצא.</div>
+  </div>
+
+  <div class="box">
+    <h3>מה לייצא</h3>
+    <div class="row2">
+      <label class="opt"><input type="checkbox" class="kind" value="lines" checked><span>קווים</span></label>
+      <label class="opt"><input type="checkbox" class="kind" value="polygons" checked><span>פוליגונים<small>צורות סגורות והאצ'ים</small></span></label>
+      <label class="opt"><input type="checkbox" class="kind" value="points" checked><span>נקודות<small>וגם בלוקים לא מפורקים</small></span></label>
+      <label class="opt"><input type="checkbox" class="kind" value="text" checked><span>טקסטים<small>כנקודות עם שדה TEXT</small></span></label>
+    </div>
+    <h3 style="margin-top:12px">חלוקה לקבצים</h3>
+    <select id="split">
+      <option value="type">קובץ לכל סוג גאומטריה (שכבת CAD בשדה LAYER)</option>
+      <option value="layer">קובץ נפרד לכל שכבת CAD</option>
+    </select>
+    <label class="opt" style="margin-top:6px"><input type="checkbox" id="explode" checked><span>פירוק בלוקים<small>הקווים שבתוך כל בלוק נכנסים כגאומטריה. כבוי: כל בלוק = נקודה עם שם ותכונות</small></span></label>
+    <label class="opt"><input type="checkbox" id="hidden"><span>לדלג על שכבות כבויות או מוקפאות</span></label>
+    <div style="margin-top:6px"><label for="arc" style="font-size:14px;color:var(--mute)">דיוק קשתות ועיגולים (סטייה מרבית 1 ס"מ)</label>
+    <select id="arc"><option value="2">גבוה (מקטע כל 2°)</option><option value="5" selected>רגיל (מקטע כל 5°)</option><option value="10">קל (מקטע כל 10°)</option></select></div>
+  </div>
+
+  <div class="box" id="layBox" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+      <h3 style="margin:0">שכבות CAD <span id="layN" style="color:var(--mute);font-weight:500"></span></h3>
+      <div style="display:flex;gap:6px"><button type="button" id="all" style="min-height:36px;padding:0 10px">הכול</button><button type="button" id="none" style="min-height:36px;padding:0 10px">כלום</button></div>
+    </div>
+    <input id="q" type="search" placeholder="חיפוש שכבה" style="width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card);font-size:16px">
+    <div id="lays" style="max-height:300px;overflow:auto;margin-top:6px"></div>
+  </div>
+
+  <div>
+    <button type="button" id="go" disabled>הורדת ZIP של Shapefile</button>
+    <div id="out"></div>
+  </div>
+</aside>
+</div>
+</main>
+
+<style>
+footer{border-top:1px solid var(--line)}
+footer .wrap{padding-block:18px 28px;font-size:14px;color:var(--mute);display:grid;gap:6px}
+</style>
+<footer><div class="wrap">
+  <div><b style="color:var(--ink)">מה נכנס לכל קובץ:</b> LAYER, ETYPE (סוג הישות ב-CAD), HANDLE, COLOR, LTYPE, BLOCK, ELEV (גובה Z), ובנוסף LENGTH לקווים, AREA ו-PATTERN לפוליגונים, ו-TEXT, HEIGHT, ANGLE לטקסטים. השדות נשמרים ב-UTF-8 עם קובץ CPG, כך שעברית נקראת נכון ב-ArcGIS.</div>
+  <div><b style="color:var(--ink)">מה לא מומר:</b> מידות (DIMENSION), אובייקטים תלת-ממדיים מוצקים (3DSOLID, REGION), קווים אינסופיים (XLINE, RAY), תמונות, טבלאות ו-MULTILEADER. הכלי מציג אחרי הטעינה כמה ישויות כאלה דולגו.</div>
+  <div>קריאת DWG מבוססת על LibreDWG (רישיון GPL-3.0) דרך הספרייה libredwg-web.</div>
+</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.2/proj4.js"></script>
+<script type="module">
+import { LibreDwg, Dwg_File_Type } from './dist/libredwg-web.js';
+import { extract, buildSets, bounds, guessCrs, makeZip, SCHEMA, safeName } from './convert.js';
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let lib = null, libP = null, db = null, fileName = '', res = null, sel = new Set(), view = null;
+const ACI = ['#000', '#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', null, '#808080', '#c0c0c0'];
+const KC = { lines: '#16303a', polygons: '#2f7fb8', points: '#f8a830', text: '#1d9a5b' };
+
+function engine() {
+  libP = libP || LibreDwg.create('./wasm').then(l => { lib = l; $('eng').className = 'ok'; $('engT').textContent = 'מנוע הקריאה מוכן'; return l; })
+    .catch(e => { $('eng').className = 'err'; $('engT').textContent = 'טעינת המנוע נכשלה: ' + e.message; throw e; });
+  return libP;
+}
+engine();
+
+function busy(t, p) { $('busy').classList.toggle('on', !!t); if (t) { $('busyT').textContent = t; $('busyP').style.width = (p || 0) + '%'; } }
+const tick = () => new Promise(r => setTimeout(r, 30));
+
+async function load(file) {
+  if (!file) return;
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (!['dwg', 'dxf'].includes(ext)) { $('note').textContent = 'הקובץ צריך להיות DWG או DXF.'; return; }
+  fileName = file.name.replace(/\.[^.]+$/, '');
+  $('note').textContent = '';
+  try {
+    busy('טוען את מנוע הקריאה…', 10); await engine();
+    busy(`קורא את ${file.name} (${(file.size / 1048576).toFixed(1)} MB)…`, 35); await tick();
+    const buf = await file.arrayBuffer();
+    const dwg = lib.dwg_read_data(buf, ext === 'dxf' ? Dwg_File_Type.DXF : Dwg_File_Type.DWG);
+    if (!dwg) throw new Error('הקובץ לא נקרא. ייתכן שהוא פגום או בגרסה שאינה נתמכת.');
+    busy('מפענח ישויות…', 60); await tick();
+    db = lib.convert(dwg);
+    try { lib.dwg_free(dwg); } catch {}
+    busy('בונה גאומטריה…', 80); await tick();
+    run(true);
+    busy();
+  } catch (e) {
+    busy(); db = null;
+    $('note').textContent = 'שגיאה בקריאת הקובץ: ' + (e && e.message || e) + '. אם זה DWG חדש מאוד, אפשר לשמור אותו ב-AutoCAD כ-DXF או כ-DWG 2018 ולנסות שוב.';
+  }
+}
+
+function run(fresh) {
+  if (!db) return;
+  res = extract(db, { explode: $('explode').checked, arcDeg: +$('arc').value });
+  const offL = new Set(res.layers.filter(l => l.off).map(l => l.name));
+  const counts = new Map();
+  for (const f of res.features) counts.set(f.layer, (counts.get(f.layer) || 0) + 1);
+  if (fresh) {
+    sel = new Set([...counts.keys()].filter(n => !($('hidden').checked && offL.has(n))));
+    const g = guessCrs(bounds(res.features));
+    if (g) $('crs').value = g;
+    $('crsHint').className = g ? '' : 'warn';
+    $('crsHint').textContent = g ? `לפי טווח הקואורדינטות השרטוט נראה ב${$('crs').selectedOptions[0].textContent.split(' (')[0]}. אפשר לשנות.` : 'לא זיהיתי מערכת קואורדינטות לפי הטווח. ייתכן שהשרטוט מקומי (לא מגואורפרנס). בחרו ידנית.';
+    view = null; fitted = false;
+  }
+  res.counts = counts; res.offL = offL;
+  drawLayers();
+  $('drop').classList.add('has'); $('fit').disabled = $('other').disabled = false;
+  stats(); setMode(fresh ? ($('crs').value === 'none' ? 'draw' : (mode === 'draw' ? 'map' : mode)) : mode);
+}
+
+function shown() {
+  const kinds = new Set([...document.querySelectorAll('.kind:checked')].map(i => i.value));
+  const K = { point: 'points', line: 'lines', polygon: 'polygons', text: 'text' };
+  return res.features.filter(f => sel.has(f.layer) && kinds.has(K[f.geom]));
+}
+
+function stats() {
+  const fs = shown(), c = { line: 0, polygon: 0, point: 0, text: 0 };
+  for (const f of fs) c[f.geom]++;
+  const sk = Object.entries(res.skipped);
+  $('stats').innerHTML = [['line', 'קווים', KC.lines], ['polygon', 'פוליגונים', KC.polygons], ['point', 'נקודות', KC.points], ['text', 'טקסטים', KC.text]]
+    .map(([k, n, col]) => `<span><span class="sw" style="background:${col}"></span><b>${c[k].toLocaleString('he')}</b>${n}</span>`).join('');
+  $('note').textContent = sk.length ? 'לא הומרו: ' + sk.map(([t, n]) => `${t} ×${n}`).join(', ') : '';
+  $('go').disabled = !fs.length;
+  $('go').textContent = fs.length ? `הורדת ZIP של Shapefile (${fs.length.toLocaleString('he')} ישויות)` : 'אין ישויות לייצוא';
+}
+
+function drawLayers() {
+  const q = $('q').value.trim().toLowerCase();
+  const names = [...res.counts.keys()].sort((a, b) => a.localeCompare(b, 'he'));
+  const lc = new Map(res.layers.map(l => [l.name, l.color]));
+  $('layBox').hidden = false;
+  $('layN').textContent = `(${sel.size}/${names.length})`;
+  $('lays').innerHTML = names.filter(n => !q || n.toLowerCase().includes(q)).map(n => {
+    const col = ACI[lc.get(n)] || '#8a939a';
+    return `<label class="opt" style="padding:4px 0;min-height:40px"><input type="checkbox" data-l="${esc(n)}" ${sel.has(n) ? 'checked' : ''}><span><span class="sw" style="background:${col}"></span>${esc(n)} <small style="display:inline">${res.counts.get(n)}${res.offL.has(n) ? ' · כבויה' : ''}</small></span></label>`;
+  }).join('');
+}
+
+// ---- preview ----
+const cv = $('cv'), ctx = cv.getContext('2d');
+function fitView(all) {
+  const xs = [], ys = [];
+  const add = p => { xs.push(p[0]); ys.push(p[1]); };
+  for (const f of shown()) {
+    if (f.geom === 'line') { add(f.coords[0]); add(f.coords[f.coords.length - 1]); }
+    else if (f.geom === 'polygon') f.coords[0].forEach((p, i) => i % 8 || add(p));
+    else add(f.coords);
+  }
+  if (!xs.length) { view = { cx: 0, cy: 0, s: 1 }; return; }
+  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
+  const q = all ? 0 : 0.01, k = a => a[Math.floor(q * (a.length - 1))], K = a => a[Math.ceil((1 - q) * (a.length - 1))];
+  const x0 = k(xs), x1 = K(xs), y0 = k(ys), y1 = K(ys);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  view = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, s: Math.min(w / ((x1 - x0) || 1), h / ((y1 - y0) || 1)) * 0.9 };
+}
+function drawCanvas() {
+  if (!res || mode !== 'draw') return;
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
+  if (!view) fitView();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark';
+  const X = x => w / 2 + (x - view.cx) * view.s, Y = y => h / 2 - (y - view.cy) * view.s;
+  const fs = shown();
+  ctx.lineWidth = 1; ctx.lineJoin = 'round';
+  ctx.fillStyle = 'rgba(47,127,184,.22)'; ctx.strokeStyle = '#2f7fb8';
+  for (const f of fs) if (f.geom === 'polygon') { ctx.beginPath(); for (const r of f.coords) r.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))); ctx.fill('evenodd'); ctx.stroke(); }
+  ctx.strokeStyle = dark ? '#e6eaed' : '#16303a';
+  ctx.beginPath();
+  for (const f of fs) if (f.geom === 'line') f.coords.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])));
+  ctx.stroke();
+  ctx.fillStyle = '#f8a830';
+  for (const f of fs) if (f.geom === 'point') ctx.fillRect(X(f.coords[0]) - 2, Y(f.coords[1]) - 2, 4, 4);
+  ctx.fillStyle = '#1d9a5b'; ctx.font = '12px Heebo, sans-serif';
+  const big = fs.filter(f => f.geom === 'text').length < 600;
+  for (const f of fs) if (f.geom === 'text') {
+    const x = X(f.coords[0]), y = Y(f.coords[1]);
+    if (big && f.height * view.s > 5) { ctx.save(); ctx.translate(x, y); ctx.rotate(-f.angle * Math.PI / 180); ctx.font = Math.min(60, f.height * view.s) + 'px Heebo, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(f.text.slice(0, 80), 0, 0); ctx.restore(); }
+    else ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+  }
+}
+const ro = new ResizeObserver(() => { if (mode === 'draw') drawCanvas(); else if (map) map.invalidateSize(); }); ro.observe(cv.parentElement);
+
+// ---- map ----
+let mode = 'map', map = null, base = null, geo = null, fitted = false, timer = 0;
+const P4 = window.proj4;
+if (P4) {
+  P4.defs('EPSG:2039', '+proj=tmerc +lat_0=31.7343936111111 +lon_0=35.2045169444444 +k=1.0000067 +x_0=219529.584 +y_0=626907.39 +ellps=GRS80 +towgs84=-24.0024,-17.1032,-17.8444,-0.33077,-1.85269,1.66969,5.4248 +units=m +no_defs');
+  P4.defs('EPSG:28191', '+proj=cass +lat_0=31.73409694444445 +lon_0=35.21208055555556 +x_0=170251.555 +y_0=126867.909 +a=6378300.789 +b=6356566.435 +towgs84=-275.722,94.7824,340.894,-8.001,-4.42,-11.821,1 +units=m +no_defs');
+}
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const BASES = {
+  map: [[ESRI + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 21, maxNativeZoom: 19, attribution: 'מפה: Esri, HERE, Garmin, © OpenStreetMap' }],
+    ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 21, maxNativeZoom: 20, attribution: '© OpenStreetMap © CARTO' }],
+    ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 21, maxNativeZoom: 19, attribution: '© OpenStreetMap' }]],
+  sat: [[ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 21, maxNativeZoom: 19, attribution: 'תצ"א: Esri, Maxar' }],
+    ['https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 21, maxNativeZoom: 19, attribution: 'תצ"א: Esri, Maxar' }]]
+};
+function setBase(kind, i = 0) {
+  if (!map) return;
+  if (base) map.removeLayer(base);
+  const [url, o] = BASES[kind][i];
+  let ok = 0, bad = 0;
+  const t = L.tileLayer(url, { ...o, crossOrigin: true }); base = t;
+  t.on('tileload', () => { if (!ok++) $('bmNote').textContent = ''; });
+  t.on('tileerror', () => {
+    if (ok || ++bad < 3 || base !== t) return;
+    if (i + 1 < BASES[kind].length) setBase(kind, i + 1);
+    else $('bmNote').textContent = /claude/.test(location.hostname) ? 'מפת הרקע לא נטענת בתצוגה כאן ב-Claude, שחוסמת תמונות מאתרים חיצוניים. הגאומטריה מוצגת על הקואורדינטות האמיתיות, ובגרסה ב-GitHub הרקע יופיע.' : 'מפת הרקע חסומה במחשב הזה. הגאומטריה מוצגת בכל זאת.';
+  });
+  t.addTo(map); t.bringToBack();
+}
+const toLL = (() => {
+  const cache = {};
+  return (x, y) => {
+    const c = $('crs').value;
+    if (c === 'wgs') return [y, x];
+    const code = c === 'ics' ? 'EPSG:28191' : 'EPSG:2039';
+    const f = cache[code] || (cache[code] = P4(code, 'EPSG:4326'));
+    const [lon, lat] = f.forward([x, y]);
+    return [lat, lon];
+  };
+})();
+const K2 = { point: 'points', line: 'lines', polygon: 'polygons', text: 'text' };
+function popup(f) {
+  const k = K2[f.geom], rows = SCHEMA[k].fields.map(d => { let v = d.get(f); if (typeof v === 'number') v = Math.round(v * 1000) / 1000; return [d.name, v]; }).filter(([, v]) => v !== '' && v != null);
+  const tb = document.createElement('div');
+  const h = document.createElement('div'); h.style.cssText = 'font-weight:700;margin-bottom:4px'; h.textContent = planName(f) + '.shp'; tb.appendChild(h);
+  const t = document.createElement('table');
+  for (const [n, v] of rows) { const tr = t.insertRow(); tr.insertCell().textContent = n; tr.insertCell().textContent = String(v); }
+  tb.appendChild(t); return tb;
+}
+function drawMap() {
+  if (!res || mode === 'draw') return;
+  if (!window.L || !P4) { setMode('draw'); $('bmNote').textContent = 'ספריית המפה לא נטענה, אז מוצג השרטוט בלי רקע.'; return; }
+  if (!map) {
+    map = L.map('map', { preferCanvas: true, zoomControl: true, attributionControl: true });
+    map.attributionControl.setPrefix(false);
+    setBase(mode);
+  }
+  map.invalidateSize();
+  if (geo) map.removeLayer(geo);
+  const r = L.canvas({ padding: 0.3, tolerance: 4 });
+  geo = L.featureGroup();
+  const fs = shown(), dark = '#16303a';
+  const lim = 80000; let n = 0;
+  try {
+    for (const f of fs) {
+      if (n++ > lim) break;
+      let l;
+      if (f.geom === 'line') l = L.polyline(f.coords.map(p => toLL(p[0], p[1])), { renderer: r, color: mode === 'sat' ? '#ffe14d' : dark, weight: 1.6 });
+      else if (f.geom === 'polygon') l = L.polygon(f.coords.map(rg => rg.map(p => toLL(p[0], p[1]))), { renderer: r, color: '#2f7fb8', weight: 1.4, fillOpacity: 0.25 });
+      else l = L.circleMarker(toLL(f.coords[0], f.coords[1]), { renderer: r, radius: f.geom === 'text' ? 3 : 4, color: f.geom === 'text' ? '#1d9a5b' : '#d98a10', fillColor: f.geom === 'text' ? '#1d9a5b' : '#f8a830', weight: 1, fillOpacity: 0.9 });
+      l.bindPopup(() => popup(f), { maxWidth: 340 });
+      geo.addLayer(l);
+    }
+  } catch (e) { $('bmNote').textContent = 'לא הצלחתי להציג על המפה: ' + e.message; return; }
+  geo.addTo(map);
+  if (n > lim) $('bmNote').textContent = `מוצגות במפה ${lim.toLocaleString('he')} ישויות ראשונות. הקובץ ייוצא במלואו.`;
+  if (!fitted) fitMap();
+}
+function fitMap() {
+  if (!map || !geo) return;
+  const b = geo.getBounds();
+  if (b.isValid()) { map.fitBounds(b, { padding: [20, 20] }); fitted = true; }
+}
+function draw() {
+  clearTimeout(timer);
+  timer = setTimeout(() => { if (mode === 'draw') drawCanvas(); else drawMap(); planFiles(); }, 60);
+}
+function setMode(m) {
+  if (m !== 'draw' && $('crs').value === 'none') { m = 'draw'; $('bmNote').textContent = 'בלי מערכת קואורדינטות אי אפשר להציג על מפה.'; }
+  const prev = mode; mode = m;
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === m));
+  drop.classList.toggle('m-map', m !== 'draw'); drop.classList.toggle('m-draw', m === 'draw');
+  if (m !== 'draw' && map && prev !== 'draw' && prev !== m) { setBase(m); if (geo) { map.removeLayer(geo); geo = null; } }
+  if (m !== 'draw' && map && prev === 'draw') setBase(m);
+  draw();
+}
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.v)));
+$('crs').addEventListener('change', () => { fitted = false; if ($('crs').value === 'none' && mode !== 'draw') setMode('draw'); else draw(); });
+
+// ---- planned output files ----
+const KN = { points: 'נקודות', lines: 'קווים', polygons: 'פוליגונים', text: 'טקסטים' };
+function planName(f) { const k = K2[f.geom]; return $('split').value === 'layer' ? `${safeName(f.layer)}_${k}` : `${safeName(fileName)}_${k}`; }
+function planFiles() {
+  if (!res) return;
+  const g = new Map();
+  for (const f of shown()) { const n = planName(f); const o = g.get(n) || { k: K2[f.geom], c: 0 }; o.c++; g.set(n, o); }
+  $('files').hidden = !g.size;
+  $('fileList').innerHTML = [...g].map(([n, o]) => `<div class="f"><b>${esc(n)}.shp</b><span>${o.c.toLocaleString('he')} ${KN[o.k]}</span><small>${SCHEMA[o.k].fields.map(d => d.name).join(' · ')}</small></div>`).join('');
+}
+$('split').addEventListener('change', planFiles);
+let drag = null;
+cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (!drag || !view) return; view.cx -= (e.clientX - drag.x) / view.s; view.cy += (e.clientY - drag.y) / view.s; drag = { x: e.clientX, y: e.clientY }; draw(); });
+cv.addEventListener('pointerup', () => drag = null);
+cv.addEventListener('wheel', e => {
+  if (!view) return; e.preventDefault();
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2;
+  const k = Math.exp(-e.deltaY * 0.0015);
+  view.cx += mx / view.s * (1 - 1 / k); view.cy -= my / view.s * (1 - 1 / k); view.s *= k; draw();
+}, { passive: false });
+
+// ---- input ----
+const drop = $('drop');
+$('pick').addEventListener('click', e => { e.stopPropagation(); $('file').click(); });
+drop.addEventListener('click', () => { if (!res) $('file').click(); });
+drop.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !res) { e.preventDefault(); $('file').click(); } });
+$('file').addEventListener('change', e => { load(e.target.files[0]); e.target.value = ''; });
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); load(e.dataTransfer.files[0]); });
+$('other').addEventListener('click', () => $('file').click());
+$('fit').addEventListener('click', () => { if (mode === 'draw') { fitView(true); drawCanvas(); } else fitMap(); });
+$('explode').addEventListener('change', () => run(false));
+$('arc').addEventListener('change', () => run(false));
+$('hidden').addEventListener('change', () => { if (!res) return; for (const n of res.offL) $('hidden').checked ? sel.delete(n) : sel.add(n); drawLayers(); stats(); draw(); });
+document.querySelectorAll('.kind').forEach(i => i.addEventListener('change', () => { if (res) { stats(); draw(); } }));
+$('lays').addEventListener('change', e => { const n = e.target.dataset.l; if (n == null) return; e.target.checked ? sel.add(n) : sel.delete(n); $('layN').textContent = `(${sel.size}/${res.counts.size})`; stats(); draw(); });
+$('all').addEventListener('click', () => { sel = new Set(res.counts.keys()); drawLayers(); stats(); draw(); });
+$('none').addEventListener('click', () => { sel.clear(); drawLayers(); stats(); draw(); });
+$('q').addEventListener('input', drawLayers);
+
+// ---- export ----
+let dl = null;
+(async () => { try { dl = window.claude ? await window.claude.use('downloads') : null; } catch { dl = null; } })();
+$('go').addEventListener('click', async () => {
+  const fs = shown(); if (!fs.length) return;
+  $('go').disabled = true; $('out').textContent = 'בונה קבצים…';
+  try {
+    const kinds = [...document.querySelectorAll('.kind:checked')].map(i => i.value);
+    const sets = buildSets(fs, { base: fileName, split: $('split').value, prj: $('crs').value, kinds });
+    const blob = makeZip(sets.flatMap(s => Object.entries(s.files).map(([ext, d]) => ({ name: `${s.name}.${ext}`, data: d }))));
+    const name = `${fileName}_shp.zip`;
+    const list = '<ul>' + sets.map(s => `<li>${esc(s.name)}.shp · ${s.count.toLocaleString('he')}</li>`).join('') + '</ul>';
+    if (dl) {
+      try { await dl.save({ filename: name, data: blob }); $('out').innerHTML = `נשמר ${esc(name)}:` + list; }
+      catch (e) { $('out').innerHTML = (e && e.code === 'declined' ? 'השמירה בוטלה.' : 'השמירה לא הצליחה: ' + esc(e && e.message || e)) + list; }
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      $('out').innerHTML = `הורד ${esc(name)}:` + list;
+    }
+  } catch (e) { $('out').textContent = 'שגיאה בייצוא: ' + (e && e.message || e); }
+  $('go').disabled = false;
+});
+}
+</script>
+</body>
+</html>
