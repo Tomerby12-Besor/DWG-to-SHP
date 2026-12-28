@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ממיר DWG ל-Shapefile</title>
-<meta name="claude:search" content="A converter that turns AutoCAD DWG or DXF drawings into ESRI shapefiles inside the browser. The person drops a drawing, picks CAD layers and a coordinate system, previews the geometry on a map-like canvas and downloads a ZIP of points, lines, polygons and text shapefiles. Hebrew interface with a dark control-room look. Also known as a CAD to GIS or DWG to SHP converter.">
+<title>ממיר DWG ו-Shapefile</title>
+<meta name="claude:search" content="A converter that turns AutoCAD DWG or DXF drawings into ESRI shapefiles inside the browser. The person drops a drawing, picks CAD layers and a coordinate system, previews the geometry on a map-like canvas and downloads a ZIP of points, lines, polygons and text shapefiles. Hebrew interface with a dark control-room look. It also converts the other way, from zipped or loose shapefiles to a DWG or DXF drawing. Also known as a CAD to GIS, DWG to SHP or SHP to DWG converter.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -30,13 +30,18 @@ header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-b
 header h1{font-size:clamp(30px,4.6vw,46px);font-weight:800;letter-spacing:-.01em}
 header h1 b{color:var(--orange);font-weight:800}
 header p{margin:6px 0 0;color:#cfe6eb;max-width:60ch}
+header .dir{display:inline-flex;margin-top:14px;border-radius:10px;padding:4px;background:#0c4a57;gap:4px}
+.dir button{border:0;background:transparent;color:#cfe6eb;font-weight:700;min-height:44px;padding:0 22px}
+.dir button[aria-pressed=true]{background:var(--orange);color:#16303a}
+[hidden]{display:none!important}
 #eng{font-size:14px;color:#cfe6eb;display:flex;align-items:center;gap:8px}
 #eng i{width:10px;height:10px;border-radius:50%;background:#7b848b;display:inline-block}
 #eng.ok i{background:#33c26b}#eng.err i{background:var(--orange)}
 </style>
 <header><div class="wrap">
-  <div><h1>ממיר <b>DWG</b> ל-Shapefile</h1>
-  <p>גוררים קובץ DWG או DXF, בוחרים שכבות ומערכת קואורדינטות ומורידים ZIP עם קבצי SHP מוכנים ל-ArcGIS Pro. הקובץ לא נשלח לשום שרת: ההמרה רצה כולה בדפדפן.</p></div>
+  <div><h1 id="ttl">ממיר <b>DWG</b> ל-Shapefile</h1>
+  <p id="sub"></p>
+  <div class="dir" role="group" aria-label="כיוון ההמרה"><button type="button" data-d="fwd" aria-pressed="true">DWG ל-SHP</button><button type="button" data-d="rev" aria-pressed="false">SHP ל-DWG</button></div></div>
   <div id="eng"><i></i><span id="engT">טוען את מנוע הקריאה…</span></div>
 </div></header>
 
@@ -83,13 +88,13 @@ main.wrap{padding-block:22px 40px}
     <div id="drop" tabindex="0" role="button" aria-label="בחירת קובץ DWG או DXF">
       <div class="hint">
         <svg width="120" height="84" viewBox="0 0 120 84" aria-hidden="true"><rect x="2" y="2" width="56" height="72" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 56 L26 30 L38 46 L48 20" fill="none" stroke="#0c7489" stroke-width="3"/><circle cx="26" cy="30" r="3" fill="#0c7489"/><path d="M66 38h22m-8-8 8 8-8 8" fill="none" stroke="currentColor" stroke-width="3"/><path d="M96 14l20 8v40l-20 8-0-56z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M96 40h20" stroke="currentColor" stroke-width="2"/></svg>
-        <h2>גררו לכאן קובץ DWG או DXF</h2>
-        <p>AutoCAD R14 עד 2018 ומעלה · כל העיבוד במחשב שלכם</p>
+        <h2 id="hintT"></h2>
+        <p id="hintP"></p>
         <button class="pick" type="button" id="pick">בחירת קובץ</button>
       </div>
       <div id="map"></div>
       <canvas id="cv"></canvas>
-      <input type="file" id="file" accept=".dwg,.dxf" hidden>
+      <input type="file" id="file" accept=".dwg,.dxf" multiple hidden>
     </div>
     <div id="busy"><span id="busyT">קורא…</span><div class="p"><span id="busyP"></span></div></div>
     <div class="bar">
@@ -99,7 +104,7 @@ main.wrap{padding-block:22px 40px}
     <div id="bmNote"></div>
   </div>
   <p id="note" style="font-size:14px;color:var(--mute);margin:10px 2px 0"></p>
-  <div class="files" id="files" hidden><h3>הקבצים שייווצרו</h3><div id="fileList"></div><p style="font-size:13px;color:var(--mute);margin:8px 0 0">לחיצה על ישות במפה מציגה את השורה שלה בטבלת התכונות.</p></div>
+  <div class="files" id="files" hidden><h3 id="filesT"></h3><div id="fileList"></div><p style="font-size:13px;color:var(--mute);margin:8px 0 0">לחיצה על ישות במפה מציגה את השורה שלה בטבלת התכונות.</p></div>
 </section>
 
 <style>
@@ -111,6 +116,8 @@ aside{display:grid;gap:14px}
 .opt small{display:block;color:var(--mute);font-size:13px}
 select{width:100%;min-height:44px;font-size:16px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 10px}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 12px}
+#labelH{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card);font-size:16px}
+.lb{font-size:14px;color:var(--mute)}
 #crsHint{font-size:13px;margin-top:6px;color:var(--mute)}
 #crsHint.warn{color:var(--warn)}
 #go{width:100%;background:var(--red);color:#fff;border:0;font-size:18px;font-weight:800;min-height:54px}
@@ -119,24 +126,36 @@ select{width:100%;min-height:44px;font-size:16px;border-radius:8px;border:1px so
 </style>
 <aside>
   <div class="box">
-    <h3>מערכת קואורדינטות</h3>
+    <h3 id="crsT"></h3>
     <select id="crs">
       <option value="itm">רשת ישראל החדשה (ITM, EPSG:2039)</option>
       <option value="ics">רשת ישראל הישנה (Palestine Grid, EPSG:28191)</option>
       <option value="wgs">WGS84 גאוגרפי (EPSG:4326)</option>
-      <option value="none">בלי קובץ PRJ</option>
+      <option value="none" id="crsNone"></option>
     </select>
-    <div id="crsHint">ההמרה לא מזיזה קואורדינטות, רק מצמידה את ההגדרה. בחרו את המערכת שבה השרטוט כבר נמצא.</div>
+    <div id="crsHint"></div>
   </div>
 
   <div class="box">
     <h3>מה לייצא</h3>
     <div class="row2">
       <label class="opt"><input type="checkbox" class="kind" value="lines" checked><span>קווים</span></label>
-      <label class="opt"><input type="checkbox" class="kind" value="polygons" checked><span>פוליגונים<small>צורות סגורות והאצ'ים</small></span></label>
-      <label class="opt"><input type="checkbox" class="kind" value="points" checked><span>נקודות<small>וגם בלוקים לא מפורקים</small></span></label>
-      <label class="opt"><input type="checkbox" class="kind" value="text" checked><span>טקסטים<small>כנקודות עם שדה TEXT</small></span></label>
+      <label class="opt"><input type="checkbox" class="kind" value="polygons" checked><span>פוליגונים<small class="fwd">צורות סגורות והאצ'ים</small><small class="rev" hidden>כפוליליין סגור</small></span></label>
+      <label class="opt"><input type="checkbox" class="kind" value="points" checked><span>נקודות<small class="fwd">וגם בלוקים לא מפורקים</small></span></label>
+      <label class="opt"><input type="checkbox" class="kind" value="text" checked><span>טקסטים<small class="fwd">כנקודות עם שדה TEXT</small><small class="rev" hidden>תוויות מתוך שדה</small></span></label>
     </div>
+    <div class="rev" hidden>
+      <h3 style="margin-top:12px">שכבות בשרטוט</h3>
+      <select id="layerBy" aria-label="שכבת CAD לפי"><option value="auto">שכבה לכל קובץ SHP</option></select>
+      <div class="row2" style="margin-top:10px">
+        <div><label for="labelBy" class="lb">תווית ליד כל ישות</label><select id="labelBy"><option value="">בלי</option></select></div>
+        <div><label for="labelH" class="lb">גובה טקסט (מטר)</label><input id="labelH" type="number" min="0.01" step="0.5" value="2"></div>
+        <div><label for="elevBy" class="lb">גובה Z</label><select id="elevBy"><option value="auto">אוטומטי</option></select></div>
+        <div><label for="fmt" class="lb">פורמט</label><select id="fmt"><option value="dwg-2018">DWG 2018</option><option value="dwg-2013">DWG 2013</option><option value="dwg-2010">DWG 2010</option><option value="dxf-2018">DXF</option></select></div>
+      </div>
+      <label class="opt"><input type="checkbox" id="fill"><span>מילוי לפוליגונים<small>מוסיף האצ' SOLID חצי שקוף מתחת לקווי הגבול</small></span></label>
+    </div>
+    <div class="fwd">
     <h3 style="margin-top:12px">חלוקה לקבצים</h3>
     <select id="split">
       <option value="type">קובץ לכל סוג גאומטריה (שכבת CAD בשדה LAYER)</option>
@@ -146,6 +165,7 @@ select{width:100%;min-height:44px;font-size:16px;border-radius:8px;border:1px so
     <label class="opt"><input type="checkbox" id="hidden"><span>לדלג על שכבות כבויות או מוקפאות</span></label>
     <div style="margin-top:6px"><label for="arc" style="font-size:14px;color:var(--mute)">דיוק קשתות ועיגולים (סטייה מרבית 1 ס"מ)</label>
     <select id="arc"><option value="2">גבוה (מקטע כל 2°)</option><option value="5" selected>רגיל (מקטע כל 5°)</option><option value="10">קל (מקטע כל 10°)</option></select></div>
+    </div>
   </div>
 
   <div class="box" id="layBox" hidden>
@@ -158,7 +178,7 @@ select{width:100%;min-height:44px;font-size:16px;border-radius:8px;border:1px so
   </div>
 
   <div>
-    <button type="button" id="go" disabled>הורדת ZIP של Shapefile</button>
+    <button type="button" id="go" disabled></button>
     <div id="out"></div>
   </div>
 </aside>
@@ -170,9 +190,11 @@ footer{border-top:1px solid var(--line)}
 footer .wrap{padding-block:18px 28px;font-size:14px;color:var(--mute);display:grid;gap:6px}
 </style>
 <footer><div class="wrap">
-  <div><b style="color:var(--ink)">מה נכנס לכל קובץ:</b> LAYER, ETYPE (סוג הישות ב-CAD), HANDLE, COLOR, LTYPE, BLOCK, ELEV (גובה Z), ובנוסף LENGTH לקווים, AREA ו-PATTERN לפוליגונים, ו-TEXT, HEIGHT, ANGLE לטקסטים. השדות נשמרים ב-UTF-8 עם קובץ CPG, כך שעברית נקראת נכון ב-ArcGIS.</div>
-  <div><b style="color:var(--ink)">מה לא מומר:</b> מידות (DIMENSION), אובייקטים תלת-ממדיים מוצקים (3DSOLID, REGION), קווים אינסופיים (XLINE, RAY), תמונות, טבלאות ו-MULTILEADER. הכלי מציג אחרי הטעינה כמה ישויות כאלה דולגו.</div>
-  <div>קריאת DWG מבוססת על LibreDWG דרך הספרייה <a href="https://github.com/mlightcad/libredwg-web" style="color:inherit">libredwg-web</a> (גרסה 0.9.11, רישיון GPL-3.0).</div>
+  <div class="rev" hidden><b style="color:var(--ink)">מה נכנס לשרטוט:</b> כל קו נכנס כפוליליין (תלת-ממדי אם הגובה משתנה לאורכו), פוליגון כפוליליין סגור לכל טבעת, נקודה כ-POINT. קובצי SHP שיצאו מהכלי הזה חוזרים עם שכבות ה-CAD, הצבעים, הגבהים והטקסטים שלהם.</div>
+  <div class="rev" hidden><b style="color:var(--ink)">מה לא עובר:</b> טבלת התכונות עצמה, מלבד השדות שנבחרו לשכבה, לתווית ולגובה. גם סימבולוגיה של ArcGIS וגאומטריית Multipatch לא עוברות.</div>
+  <div class="fwd"><b style="color:var(--ink)">מה נכנס לכל קובץ:</b> LAYER, ETYPE (סוג הישות ב-CAD), HANDLE, COLOR, LTYPE, BLOCK, ELEV (גובה Z), ובנוסף LENGTH לקווים, AREA ו-PATTERN לפוליגונים, ו-TEXT, HEIGHT, ANGLE לטקסטים. השדות נשמרים ב-UTF-8 עם קובץ CPG, כך שעברית נקראת נכון ב-ArcGIS.</div>
+  <div class="fwd"><b style="color:var(--ink)">מה לא מומר:</b> מידות (DIMENSION), אובייקטים תלת-ממדיים מוצקים (3DSOLID, REGION), קווים אינסופיים (XLINE, RAY), תמונות, טבלאות ו-MULTILEADER. הכלי מציג אחרי הטעינה כמה ישויות כאלה דולגו.</div>
+  <div>קריאת DWG מבוססת על LibreDWG דרך הספרייה <a href="https://github.com/mlightcad/libredwg-web" style="color:inherit">libredwg-web</a> (גרסה 0.9.11, רישיון GPL-3.0). כתיבת DWG מבוססת על <a href="https://github.com/node-projects/acad-ts" style="color:inherit">acad-ts</a> (גרסה 3.11.0, רישיון MIT).</div>
   <div>© רשות ניקוז ונחלים שקמה בשור, 2026. הכלי מופץ ברישיון <a href="https://www.gnu.org/licenses/gpl-3.0.html" style="color:inherit">GPL-3.0</a>, וקוד המקור שלו זמין ב-<a href="https://github.com/Tomerby12-Besor/DWG-to-SHP" style="color:inherit">GitHub</a>.</div>
 </div></footer>
 
@@ -181,6 +203,7 @@ footer .wrap{padding-block:18px 28px;font-size:14px;color:var(--mute);display:gr
 <script type="module">
 import { LibreDwg, Dwg_File_Type } from './dist/libredwg-web.js';
 import { extract, buildSets, bounds, guessCrs, makeZip, SCHEMA, safeName } from './convert.js';
+import { readZip, isShpPart, loadSets, toFeatures, buildCad, dropTwins, CRS_DEFS } from './shp2dwg.js';
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -198,10 +221,89 @@ engine();
 function busy(t, p) { $('busy').classList.toggle('on', !!t); if (t) { $('busyT').textContent = t; $('busyP').style.width = (p || 0) + '%'; } }
 const tick = () => new Promise(r => setTimeout(r, 30));
 
+// ---- direction: fwd = DWG to SHP, rev = SHP to DWG ----
+let dir = 'fwd', sets = null, problems = [];
+const TXT = {
+  fwd: { ttl: 'ממיר <b>DWG</b> ל-Shapefile', sub: 'גוררים קובץ DWG או DXF, בוחרים שכבות ומערכת קואורדינטות ומורידים ZIP עם קבצי SHP מוכנים ל-ArcGIS Pro. הקובץ לא נשלח לשום שרת: ההמרה רצה כולה בדפדפן.',
+    hintT: 'גררו לכאן קובץ DWG או DXF', hintP: 'AutoCAD R14 עד 2018 ומעלה · כל העיבוד במחשב שלכם', filesT: 'הקבצים שייווצרו', crsT: 'מערכת קואורדינטות', crsNone: 'בלי קובץ PRJ',
+    crsHint: 'ההמרה לא מזיזה קואורדינטות, רק מצמידה את ההגדרה. בחרו את המערכת שבה השרטוט כבר נמצא.', go: 'הורדת ZIP של Shapefile', accept: '.dwg,.dxf', aria: 'בחירת קובץ DWG או DXF' },
+  rev: { ttl: 'ממיר Shapefile ל-<b>DWG</b>', sub: 'גוררים ZIP של Shapefile או את הקבצים עצמם, בוחרים איך לחלק לשכבות CAD ומורידים שרטוט DWG או DXF. הקבצים לא נשלחים לשום שרת: ההמרה רצה כולה בדפדפן.',
+    hintT: 'גררו לכאן ZIP או קובצי SHP', hintP: 'את כל הקבצים יחד: shp, dbf, prj, cpg · אפשר כמה שכבות בבת אחת', filesT: 'השכבות שנקלטו', crsT: 'מערכת הקואורדינטות של השרטוט', crsNone: 'ללא הסבה (כמו במקור)',
+    crsHint: 'השכבות מוסבות למערכת שתבחרו, לפי קובץ ה-PRJ של כל אחת.', go: 'הורדת DWG', accept: '.zip,.shp,.dbf,.prj,.cpg,.shx', aria: 'בחירת קובצי Shapefile' }
+};
+function setDir(d) {
+  dir = d; const t = TXT[d];
+  for (const k of ['ttl', 'sub', 'hintT', 'hintP', 'filesT', 'crsT', 'crsNone']) $(k).innerHTML = t[k];
+  $('file').accept = t.accept; $('drop').setAttribute('aria-label', t.aria);
+  document.querySelectorAll('.dir button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === d));
+  document.querySelectorAll('.fwd').forEach(e => e.hidden = d !== 'fwd'); document.querySelectorAll('.rev').forEach(e => e.hidden = d !== 'rev');
+  clear();
+}
+function clear() {
+  db = sets = res = view = null; sel = new Set(); fitted = false; problems = []; clearTimeout(timer);
+  if (geo && map) { map.removeLayer(geo); geo = null; }
+  $('drop').classList.remove('has'); $('fit').disabled = $('other').disabled = $('go').disabled = true;
+  $('layBox').hidden = $('files').hidden = true; $('out').textContent = $('note').textContent = $('bmNote').textContent = '';
+  $('crsHint').className = ''; $('crsHint').textContent = TXT[dir].crsHint;
+  $('stats').innerHTML = '<span>עוד לא נטען קובץ</span>'; $('go').textContent = TXT[dir].go;
+}
+
+function open(list) { // the files decide the direction, so dropping the "wrong" type just works
+  const files = [...list]; if (!files.length) return;
+  const cad = files.find(f => /\.(dwg|dxf)$/i.test(f.name)), shp = files.filter(f => /\.zip$/i.test(f.name) || isShpPart(f.name));
+  if (cad && !shp.length) { if (dir !== 'fwd') setDir('fwd'); return load(cad); }
+  if (shp.length) { if (dir !== 'rev') setDir('rev'); return loadShp(shp); }
+  $('note').textContent = dir === 'fwd' ? 'הקובץ צריך להיות DWG או DXF.' : 'צריך ZIP של Shapefile, או את קובצי ה-shp, dbf ו-prj עצמם.';
+}
+
+async function loadShp(files) {
+  clear();
+  try {
+    busy('קורא Shapefile…', 30); await tick();
+    const parts = [];
+    for (const f of files) {
+      const u8 = new Uint8Array(await f.arrayBuffer());
+      if (/\.zip$/i.test(f.name)) { const z = f.name.replace(/\.zip$/i, ''); for (const p of await readZip(u8, isShpPart)) parts.push({ name: `${z}/${p.name}`, data: p.data }); }
+      else parts.push({ name: f.name, data: u8 });
+    }
+    const r = loadSets(parts);
+    if (!r.sets.length) throw new Error(r.problems[0] || 'לא נמצא קובץ SHP');
+    sets = r.sets; problems = r.problems;
+    const zips = files.filter(f => /\.zip$/i.test(f.name));
+    fileName = sets.length === 1 ? sets[0].name : zips.length === 1 ? zips[0].name.replace(/\.zip$/i, '') : 'shapefiles';
+    const fields = new Map(); for (const s of sets) for (const f of s.fields) if (!fields.has(f.name)) fields.set(f.name, f.type);
+    const opts = (id, head, names) => { $(id).innerHTML = head + names.map(n => `<option value="f:${esc(n)}">${esc(n)}</option>`).join(''); };
+    opts('layerBy', `<option value="auto">${sets.some(s => s.ours) ? 'שכבות ה-CAD המקוריות (LAYER)' : 'שכבה לכל קובץ SHP'}</option>` + (sets.some(s => s.ours) ? '<option value="file">שכבה לכל קובץ SHP</option>' : ''), [...fields.keys()]);
+    opts('labelBy', '<option value="">בלי</option>', [...fields.keys()]);
+    opts('elevBy', '<option value="auto">אוטומטי</option>', [...fields].filter(([, t]) => t === 'N' || t === 'F').map(([n]) => n));
+    const ids = new Set(sets.map(s => s.crs ? s.crs.id : 'none'));
+    $('crs').value = ids.size === 1 && ids.has('none') ? 'none' : ids.size === 1 && ids.has('ics') ? 'ics' : 'itm';
+    busy('בונה גאומטריה…', 80); await tick();
+    runShp(true); busy();
+  } catch (e) { busy(); clear(); $('note').textContent = 'שגיאה בקריאת הקבצים: ' + (e && e.message || e); }
+}
+
+function runShp(fresh) {
+  if (!sets) return;
+  const val = id => $(id).value.replace(/^f:/, ''), h = parseFloat($('labelH').value);
+  // "file" and "auto" are menu words; a field of that name arrives as f:file, so only the raw value may match them
+  const lb = $('layerBy').value;
+  res = toFeatures(sets, { target: $('crs').value, layerBy: lb === 'auto' ? 'auto' : lb === 'file' ? '\0file' : val('layerBy'), labelBy: val('labelBy'), labelH: h > 0 ? h : 2, elevBy: $('elevBy').value === 'auto' ? 'auto' : val('elevBy'), proj4: window.proj4 });
+  res.features = dropTwins(res.features); // what the preview counts is what the DWG gets
+  const old = new Set(res.layers.map(l => l.name));
+  const counts = new Map(); for (const f of res.features) counts.set(f.layer, (counts.get(f.layer) || 0) + 1);
+  if (fresh) sel = new Set(old);
+  res.counts = counts; res.offL = new Set();
+  const src = [...new Set(sets.map(s => s.crs ? s.crs.name + (s.guessed ? ' (לפי טווח, אין PRJ)' : '') : 'לא ידועה'))].join(', ');
+  $('crsHint').className = sets.some(s => !s.crs || s.guessed) || res.notes.length ? 'warn' : '';
+  $('crsHint').textContent = `במקור: ${src}. ${res.notes.length ? res.notes.join('. ') + '.' : $('crs').value === 'none' ? 'הקואורדינטות נשארות כמו במקור, ללא הסבה.' : 'השכבות יוסבו למערכת שנבחרה אם היא שונה.'}`;
+  view = null; fitted = false;
+  drawLayers(); $('drop').classList.add('has'); $('fit').disabled = $('other').disabled = false;
+  stats(); setMode($('crs').value === 'none' ? 'draw' : fresh && mode === 'draw' ? 'map' : mode);
+}
+
 async function load(file) {
-  if (!file) return;
   const ext = file.name.split('.').pop().toLowerCase();
-  if (!['dwg', 'dxf'].includes(ext)) { $('note').textContent = 'הקובץ צריך להיות DWG או DXF.'; return; }
   fileName = file.name.replace(/\.[^.]+$/, '');
   $('note').textContent = '';
   try {
@@ -254,9 +356,9 @@ function stats() {
   const sk = Object.entries(res.skipped);
   $('stats').innerHTML = [['line', 'קווים', KC.lines], ['polygon', 'פוליגונים', KC.polygons], ['point', 'נקודות', KC.points], ['text', 'טקסטים', KC.text]]
     .map(([k, n, col]) => `<span><span class="sw" style="background:${col}"></span><b>${c[k].toLocaleString('he')}</b>${n}</span>`).join('');
-  $('note').textContent = sk.length ? 'לא הומרו: ' + sk.map(([t, n]) => `${t} ×${n}`).join(', ') : '';
+  $('note').textContent = dir === 'rev' ? problems.join(' · ') : sk.length ? 'לא הומרו: ' + sk.map(([t, n]) => `${t} ×${n}`).join(', ') : '';
   $('go').disabled = !fs.length;
-  $('go').textContent = fs.length ? `הורדת ZIP של Shapefile (${fs.length.toLocaleString('he')} ישויות)` : 'אין ישויות לייצוא';
+  $('go').textContent = fs.length ? `${dir === 'rev' ? 'הורדת ' + $('fmt').value.split('-')[0].toUpperCase() : TXT.fwd.go} (${fs.length.toLocaleString('he')} ישויות)` : 'אין ישויות לייצוא';
 }
 
 function drawLayers() {
@@ -321,8 +423,8 @@ const ro = new ResizeObserver(() => { if (mode === 'draw') drawCanvas(); else if
 let mode = 'map', map = null, base = null, geo = null, fitted = false, timer = 0;
 const P4 = window.proj4;
 if (P4) {
-  P4.defs('EPSG:2039', '+proj=tmerc +lat_0=31.7343936111111 +lon_0=35.2045169444444 +k=1.0000067 +x_0=219529.584 +y_0=626907.39 +ellps=GRS80 +towgs84=-24.0024,-17.1032,-17.8444,-0.33077,-1.85269,1.66969,5.4248 +units=m +no_defs');
-  P4.defs('EPSG:28191', '+proj=cass +lat_0=31.73409694444445 +lon_0=35.21208055555556 +x_0=170251.555 +y_0=126867.909 +a=6378300.789 +b=6356566.435 +towgs84=-275.722,94.7824,340.894,-8.001,-4.42,-11.821,1 +units=m +no_defs');
+  P4.defs('EPSG:2039', CRS_DEFS.itm);
+  P4.defs('EPSG:28191', CRS_DEFS.ics);
 }
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 const BASES = {
@@ -359,9 +461,9 @@ const toLL = (() => {
 })();
 const K2 = { point: 'points', line: 'lines', polygon: 'polygons', text: 'text' };
 function popup(f) {
-  const k = K2[f.geom], rows = SCHEMA[k].fields.map(d => { let v = d.get(f); if (typeof v === 'number') v = Math.round(v * 1000) / 1000; return [d.name, v]; }).filter(([, v]) => v !== '' && v != null);
+  const k = K2[f.geom], rows = (dir === 'rev' ? Object.entries(f.props) : SCHEMA[k].fields.map(d => [d.name, d.get(f)])).map(([n, v]) => [n, typeof v === 'number' ? Math.round(v * 1000) / 1000 : v]).filter(([, v]) => v !== '' && v != null);
   const tb = document.createElement('div');
-  const h = document.createElement('div'); h.style.cssText = 'font-weight:700;margin-bottom:4px'; h.textContent = planName(f) + '.shp'; tb.appendChild(h);
+  const h = document.createElement('div'); h.style.cssText = 'font-weight:700;margin-bottom:4px'; h.textContent = dir === 'rev' ? `${f.src} · שכבה ${f.layer}` : planName(f) + '.shp'; tb.appendChild(h);
   const t = document.createElement('table');
   for (const [n, v] of rows) { const tr = t.insertRow(); tr.insertCell().textContent = n; tr.insertCell().textContent = String(v); }
   tb.appendChild(t); return tb;
@@ -414,13 +516,19 @@ function setMode(m) {
   draw();
 }
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.v)));
-$('crs').addEventListener('change', () => { fitted = false; if ($('crs').value === 'none' && mode !== 'draw') setMode('draw'); else draw(); });
+$('crs').addEventListener('change', () => { if (dir === 'rev') { runShp(false); return; } fitted = false; if ($('crs').value === 'none' && mode !== 'draw') setMode('draw'); else draw(); });
 
 // ---- planned output files ----
 const KN = { points: 'נקודות', lines: 'קווים', polygons: 'פוליגונים', text: 'טקסטים' };
 function planName(f) { const k = K2[f.geom]; return $('split').value === 'layer' ? `${safeName(f.layer)}_${k}` : `${safeName(fileName)}_${k}`; }
 function planFiles() {
   if (!res) return;
+  if (dir === 'rev') {
+    const kn = { point: 'נקודות', multipoint: 'נקודות', line: 'קווים', polygon: 'פוליגונים' };
+    $('files').hidden = false;
+    $('fileList').innerHTML = sets.map(s => `<div class="f"><b>${esc(s.name)}.shp</b><span>${s.recs.length.toLocaleString('he')} ${kn[s.kind]}${s.hasZ ? ' · Z' : ''}</span><small>${esc(s.fields.map(f => f.name).join(' · '))}</small></div>`).join('');
+    return;
+  }
   const g = new Map();
   for (const f of shown()) { const n = planName(f); const o = g.get(n) || { k: K2[f.geom], c: 0 }; o.c++; g.set(n, o); }
   $('files').hidden = !g.size;
@@ -443,10 +551,14 @@ const drop = $('drop');
 $('pick').addEventListener('click', e => { e.stopPropagation(); $('file').click(); });
 drop.addEventListener('click', () => { if (!res) $('file').click(); });
 drop.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !res) { e.preventDefault(); $('file').click(); } });
-$('file').addEventListener('change', e => { load(e.target.files[0]); e.target.value = ''; });
+$('file').addEventListener('change', e => { open(e.target.files); e.target.value = ''; });
+document.querySelectorAll('.dir button').forEach(b => b.addEventListener('click', () => { if (b.dataset.d !== dir) setDir(b.dataset.d); }));
+$('layerBy').addEventListener('change', () => runShp(true));
+for (const id of ['labelBy', 'labelH', 'elevBy']) $(id).addEventListener('change', () => runShp(false));
+$('fmt').addEventListener('change', () => { if (res) stats(); });
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); load(e.dataTransfer.files[0]); });
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); open(e.dataTransfer.files); });
 $('other').addEventListener('click', () => $('file').click());
 $('fit').addEventListener('click', () => { if (mode === 'draw') { fitView(true); drawCanvas(); } else fitMap(); });
 $('explode').addEventListener('change', () => run(false));
@@ -461,26 +573,41 @@ $('q').addEventListener('input', drawLayers);
 // ---- export ----
 let dl = null;
 (async () => { try { dl = window.claude ? await window.claude.use('downloads') : null; } catch { dl = null; } })();
+async function save(blob, name, list) {
+  if (dl) {
+    try { await dl.save({ filename: name, data: blob }); $('out').innerHTML = `נשמר ${esc(name)}:` + list; }
+    catch (e) { $('out').innerHTML = (e && e.code === 'declined' ? 'השמירה בוטלה.' : 'השמירה לא הצליחה: ' + esc(e && e.message || e)) + list; }
+  } else {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $('out').innerHTML = `הורד ${esc(name)}:` + list;
+  }
+}
+// drawing units are metres unless the result stays in degrees
+const metric = () => $('crs').value === 'none' ? sets.every(s => s.crs && s.crs.id !== 'wgs' && s.crs.id !== 'other') : $('crs').value !== 'wgs';
 $('go').addEventListener('click', async () => {
   const fs = shown(); if (!fs.length) return;
   $('go').disabled = true; $('out').textContent = 'בונה קבצים…';
   try {
+    if (dir === 'rev') {
+      busy('כותב שרטוט…', 60); await tick();
+      const [format, version] = $('fmt').value.split('-');
+      const A = await import('./dist/acad-ts.js');
+      const used = new Set(fs.map(f => f.layer));
+      const o = buildCad(A, fs, res.layers, { format, version: +version, fill: $('fill').checked, metric: metric() });
+      await save(new Blob([o.data], { type: 'application/octet-stream' }), `${safeName(fileName)}.${format}`, `<ul><li>${o.count.toLocaleString('he')} ישויות ב-${used.size} שכבות</li></ul>`);
+      busy(); $('go').disabled = false; return;
+    }
     const kinds = [...document.querySelectorAll('.kind:checked')].map(i => i.value);
     const sets = buildSets(fs, { base: fileName, split: $('split').value, prj: $('crs').value, kinds });
     const blob = makeZip(sets.flatMap(s => Object.entries(s.files).map(([ext, d]) => ({ name: `${s.name}.${ext}`, data: d }))));
     const name = `${fileName}_shp.zip`;
     const list = '<ul>' + sets.map(s => `<li>${esc(s.name)}.shp · ${s.count.toLocaleString('he')}</li>`).join('') + '</ul>';
-    if (dl) {
-      try { await dl.save({ filename: name, data: blob }); $('out').innerHTML = `נשמר ${esc(name)}:` + list; }
-      catch (e) { $('out').innerHTML = (e && e.code === 'declined' ? 'השמירה בוטלה.' : 'השמירה לא הצליחה: ' + esc(e && e.message || e)) + list; }
-    } else {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      $('out').innerHTML = `הורד ${esc(name)}:` + list;
-    }
-  } catch (e) { $('out').textContent = 'שגיאה בייצוא: ' + (e && e.message || e); }
+    await save(blob, name, list);
+  } catch (e) { busy(); $('out').textContent = 'שגיאה בייצוא: ' + (e && e.message || e); }
   $('go').disabled = false;
 });
+setDir('fwd');
 }
 </script>
 </body>
